@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Creepy Paths — Interactive Quiz Adventure</title>
+  <style>
+    /* --- Palette & layout --- */
+    :root{
+      --bg-black:#060505;
+      --paper-white:#f6f6f6;
+      --blood-red:#b30000;
+      --muted-white: #eee;
+      --glass: rgba(255,255,255,0.03);
+      --card: rgba(255,255,255,0.03);
+    }
+    html,body{height:100%;}
+    body{
+      margin:0; font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+      background: linear-gradient(180deg, #000 0%, #070506 60%);
+      color:var(--muted-white);
+      overflow:hidden;
+    }
+
+    /* Flicker overlay */
+    .tv-noise{position:fixed;inset:0;pointer-events:none;mix-blend-mode:screen;opacity:0.15;background-image:radial-gradient(rgba(255,255,255,0.02) 1px, transparent 1px);background-size:6px 6px;animation:grain 0.8s steps(2) infinite;}
+    @keyframes grain{0%{transform:translateY(0)}50%{transform:translateY(1px)}100%{transform:translateY(0)}}
+
+    /* Center wrapper */
+    .stage{position:relative;width:100%;height:100%;display:grid;place-items:center;padding:40px;}
+    .card{width:min(980px,95%);background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.4));border-radius:16px;padding:28px;box-shadow:0 10px 40px rgba(0,0,0,0.6);backdrop-filter: blur(4px);border:1px solid rgba(255,0,0,0.06)}
+
+    h1{font-family: 'Cinzel', serif;font-size:36px;margin:0 0 8px 0;letter-spacing:1px;text-transform:uppercase;color:var(--blood-red);text-shadow:0 2px 8px rgba(179,0,0,0.12)}
+    p.lead{margin:0 0 14px 0;color:#ddd}
+
+    /* Begin button */
+    .btn{display:inline-block;padding:10px 20px;border-radius:10px;border:2px solid var(--blood-red);background:transparent;color:var(--blood-red);cursor:pointer;font-weight:700;letter-spacing:0.6px;transition:all .15s ease}
+    .btn:hover{transform:translateY(-3px);box-shadow:0 6px 18px rgba(179,0,0,0.12),0 0 20px rgba(179,0,0,0.06) inset}
+
+    /* screen / scene */
+    .screen{margin-top:16px;background:linear-gradient(180deg, rgba(0,0,0,0.6), rgba(0,0,0,0.7));border-radius:12px;padding:20px;min-height:340px;display:flex;flex-direction:column;gap:18px}
+
+    .choices{display:flex;gap:12px;flex-wrap:wrap}
+    .choice{flex:1 1 30%;min-width:160px;background:linear-gradient(180deg, rgba(255,255,255,0.015), rgba(0,0,0,0.15));padding:18px;border-radius:12px;border:1px solid rgba(255,255,255,0.03);cursor:pointer;position:relative;overflow:hidden}
+    .choice h3{margin:0 0 6px 0;color:var(--muted-white)}
+    .choice p{margin:0;color:#cfcfcf;font-size:14px}
+    .choice:hover{transform:translateY(-6px);box-shadow:0 10px 30px rgba(0,0,0,0.6)}
+
+    /* glitch & flicker effects */
+    .glitch{position:relative}
+    .glitch::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg, transparent, rgba(179,0,0,0.05), transparent);mix-blend-mode:screen;opacity:0.4;pointer-events:none;}
+
+    /* quiz area */
+    .quiz{display:flex;flex-direction:column;gap:12px}
+    .q{font-size:18px}
+    .answers{display:flex;flex-direction:column;gap:8px}
+    .ans{padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:rgba(255,255,255,0.01);cursor:pointer}
+    .ans:hover{transform:translateX(4px)}
+
+    /* outcome / ending */
+    .ending{font-size:18px;line-height:1.5}
+
+    /* subtle decorative red pulse */
+    .pulse{position:absolute;right:18px;top:18px;width:10px;height:10px;border-radius:999px;background:var(--blood-red);box-shadow:0 0 20px 6px rgba(179,0,0,0.08);animation:beat 1.2s infinite}
+    @keyframes beat{0%{transform:scale(1)}50%{transform:scale(1.6)}100%{transform:scale(1)}}
+
+    /* footer */
+    .controls{display:flex;gap:8px;align-items:center}
+    .small{font-size:12px;opacity:0.8}
+
+    /* responsive */
+    @media (max-width:720px){
+      h1{font-size:22px}
+      .choice{flex-basis:100%}
+    }
+
+    /* blood drip restart */
+    .restart{position:relative;display:inline-block}
+    .restart::after{content:'';position:absolute;left:6px;bottom:-6px;width:6px;height:18px;background:var(--blood-red);border-radius:4px 4px 0 0;animation:drip 2s infinite}
+    @keyframes drip{0%{opacity:0;transform:translateY(-6px)}30%{opacity:1}100%{transform:translateY(10px);opacity:0}}
+
+  </style>
+</head>
+<body>
+  <div class="tv-noise"></div>
+  <div class="stage">
+    <div class="card" id="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <h1 class="glitch">THE RED PATHS</h1>
+          <p class="lead">A short interactive horror — choose your path, answer the riddles, and discover which ending you deserve.</p>
+        </div>
+        <div style="text-align:right">
+          <div class="pulse" title="heartbeat"></div>
+          <div class="small">Faint whispers enabled — click Begin</div>
+        </div>
+      </div>
+
+      <div class="screen" id="screen">
+        <!-- Intro view -->
+        <div id="view-intro">
+          <p>Static crawls across the screen. The lights are dim. There are three things in front of you: a heavy <strong>door</strong>, a tall <strong>mirror</strong>, and a voice that speaks through the walls. Each choice carries a quiz — answer honestly.</p>
+          <div style="margin-top:12px;display:flex;gap:12px;align-items:center">
+            <button class="btn" id="begin">Begin</button>
+            <button class="btn" id="resume" style="display:none">Resume</button>
+            <span class="small">Progress saved locally.</span>
+          </div>
+        </div>
+
+        <!-- Path choices -->
+        <div id="view-choices" style="display:none">
+          <div class="choices">
+            <div class="choice" data-path="door" tabindex="0">
+              <h3>The Door</h3>
+              <p>A heavy oak door with scratches. Courage and logic will be tested.</p>
+            </div>
+            <div class="choice" data-path="mirror" tabindex="0">
+              <h3>The Mirror</h3>
+              <p>A tall cracked mirror. Who you are — reflected or hidden — matters.</p>
+            </div>
+            <div class="choice" data-path="voice" tabindex="0">
+              <h3>The Voice</h3>
+              <p>A whisper that promises secrets. Your moral compass will be probed.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quiz view -->
+        <div id="view-quiz" style="display:none">
+          <div class="quiz">
+            <div class="q" id="question">QUESTION TEXT</div>
+            <div class="answers" id="answers"></div>
+            <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
+              <div class="small">Question <span id="qindex">0</span> / <span id="qtotal">0</span></div>
+              <div>
+                <button class="btn" id="skipBtn">Skip (costs 1 mercy)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ending view -->
+        <div id="view-end" style="display:none">
+          <div class="ending" id="endingText"></div>
+          <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+            <button class="btn restart" id="restart">Restart</button>
+            <button class="btn" id="share">Share Result</button>
+            <div class="small" id="hiddenHint" style="margin-left:12px;opacity:0.9"></div>
+          </div>
+        </div>
+
+      </div>
+
+      <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
+        <div class="small">Made to be unsettling. No real harm done.</div>
+        <div class="controls">
+          <div class="small">Red/Black/White theme</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // --- Data: questions per path ---
+    const DATA = {
+      door: {
+        title:'The Door',
+        questions:[
+          {q:"You stand before a locked door. There's a keypad with three symbols: a key, an eye, a feather. Which do you press?",opts:["Key","Eye","Feather"],score:[2,1,0]},
+          {q:"A corridor forks left and right. Left smells like smoke. Right smells like roses. Which way?",opts:["Left","Right","Go back"],score:[1,2,0]},
+          {q:"You find a note: 'Bravery is not absence of fear.' What does bravery mean to you? (pick closest)",opts:["Act anyway","Wait and plan","Run"],score:[2,1,0]}
+        ]
+      },
+      mirror:{
+        title:'The Mirror',
+        questions:[
+          {q:"The mirror shows someone else blinking when you don't. Do you:",opts:["Touch it","Ignore it","Break mirror"],score:[1,0,2]},
+          {q:"In the reflection, your hand raises by itself. Do you mirror it?",opts:["Mirror it","Refuse","Call for help"],score:[1,0,2]},
+          {q:"You read in the glass: 'Tell the truth.' Which truth?",opts:["A secret you hide","A harmless lie","A friend's secret"],score:[2,0,0]}
+        ]
+      },
+      voice:{
+        title:'The Voice',
+        questions:[
+          {q:"A voice offers you knowledge in exchange for a memory. You lose one memory — accept?",opts:["Accept","Refuse","Negotiate"],score:[2,0,1]},
+          {q:"The voice asks: 'Do you trust strangers?'. Answer honestly.",opts:["Yes","No","Sometimes"],score:[0,2,1]},
+          {q:"You hear two names; one is your own. The voice asks which to save. You choose:",opts:["Your name","Unknown name","Neither"],score:[2,1,0]}
+        ]
+      }
+    };
+
+    // --- App state ---
+    let state = {
+      path:null,
+      qIndex:0,
+      score:0,
+      mercy:2,
+      answers:[]
+    };
+
+    // DOM
+    const beginBtn = document.getElementById('begin');
+    const resumeBtn = document.getElementById('resume');
+    const viewIntro = document.getElementById('view-intro');
+    const viewChoices = document.getElementById('view-choices');
+    const viewQuiz = document.getElementById('view-quiz');
+    const viewEnd = document.getElementById('view-end');
+    const screen = document.getElementById('screen');
+    const qText = document.getElementById('question');
+    const answersWrap = document.getElementById('answers');
+    const qindexSpan = document.getElementById('qindex');
+    const qtotalSpan = document.getElementById('qtotal');
+    const skipBtn = document.getElementById('skipBtn');
+    const endingText = document.getElementById('endingText');
+    const restartBtn = document.getElementById('restart');
+    const shareBtn = document.getElementById('share');
+    const hiddenHint = document.getElementById('hiddenHint');
+
+    // Ambient audio using WebAudio API started on first user gesture
+    let audioCtx, masterGain, oscA, oscB;
+    function startAmbience(){
+      if(audioCtx) return;
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.05;
+      masterGain.connect(audioCtx.destination);
+
+      // low rumble
+      oscA = audioCtx.createOscillator();
+      oscA.type='sine'; oscA.frequency.value=60;
+      const gainA = audioCtx.createGain(); gainA.gain.value=0.2;
+      oscA.connect(gainA); gainA.connect(masterGain);
+
+      // faint high whisper
+      oscB = audioCtx.createOscillator(); oscB.type='sawtooth'; oscB.frequency.value=220;
+      const gainB = audioCtx.createGain(); gainB.gain.value=0.01;
+      oscB.connect(gainB); gainB.connect(masterGain);
+
+      oscA.start(); oscB.start();
+
+      // add heartbeat via periodic volume modulation
+      setInterval(()=>{
+        masterGain.gain.linearRampToValueAtTime(0.07,audioCtx.currentTime+0.1);
+        masterGain.gain.linearRampToValueAtTime(0.05,audioCtx.currentTime+0.6);
+      },1300);
+    }
+
+    // Save/load progress to localStorage
+    function saveProgress(){
+      localStorage.setItem('creepy_progress', JSON.stringify(state));
+    }
+    function loadProgress(){
+      const raw = localStorage.getItem('creepy_progress');
+      if(!raw) return false;
+      try{ const s = JSON.parse(raw); if(s && s.path) {state = s; return true;} }catch(e){}
+      return false;
+    }
+
+    // UI helpers
+    function showView(name){
+      viewIntro.style.display='none'; viewChoices.style.display='none'; viewQuiz.style.display='none'; viewEnd.style.display='none';
+      if(name==='intro') viewIntro.style.display='block';
+      if(name==='choices') viewChoices.style.display='block';
+      if(name==='quiz') viewQuiz.style.display='block';
+      if(name==='end') viewEnd.style.display='block';
+    }
+
+    beginBtn.addEventListener('click',()=>{
+      // start ambience and show choices
+      startAmbience();
+      viewIntro.style.display='none'; viewChoices.style.display='block';
+      resumeBtn.style.display = loadProgress() ? 'inline-block' : 'none';
+    });
+
+    resumeBtn.addEventListener('click',()=>{
+      if(loadProgress()){
+        // If progress exists and is mid-quiz, resume
+        if(state.qIndex < DATA[state.path].questions.length){
+          renderQuiz(); showView('quiz');
+        } else {
+          calculateEnding(); showView('end');
+        }
+      }
+    });
+
+    // choice clicks
+    document.querySelectorAll('.choice').forEach(el=>{
+      el.addEventListener('click',()=>selectPath(el.dataset.path));
+      el.addEventListener('keydown',(e)=>{ if(e.key==='Enter') selectPath(el.dataset.path); });
+    });
+
+    function selectPath(path){
+      state.path = path; state.qIndex = 0; state.score = 0; state.mercy = 2; state.answers = [];
+      saveProgress();
+      renderQuiz(); showView('quiz');
+    }
+
+    function renderQuiz(){
+      const bucket = DATA[state.path];
+      const qtotal = bucket.questions.length;
+      qtotalSpan.textContent = qtotal;
+      const qobj = bucket.questions[state.qIndex];
+      qText.textContent = qobj.q;
+      answersWrap.innerHTML='';
+      qobj.opts.forEach((opt,i)=>{
+        const b = document.createElement('div'); b.className='ans'; b.tabIndex=0; b.textContent = opt;
+        b.addEventListener('click', ()=> answer(i));
+        b.addEventListener('keydown', (e)=>{ if(e.key==='Enter') answer(i); });
+        answersWrap.appendChild(b);
+      });
+      qindexSpan.textContent = state.qIndex+1;
+      // skip button
+      skipBtn.disabled = state.mercy<=0;
+    }
+
+    function answer(idx){
+      const qobj = DATA[state.path].questions[state.qIndex];
+      const pts = qobj.score[idx] || 0;
+      state.score += pts;
+      state.answers.push({q: qobj.q, choice: qobj.opts[idx], pts});
+      state.qIndex++;
+      saveProgress();
+      // small visual feedback
+      flashCard();
+
+      if(state.qIndex >= DATA[state.path].questions.length){
+        calculateEnding(); showView('end');
+      } else {
+        renderQuiz();
+      }
+    }
+
+    skipBtn.addEventListener('click', ()=>{
+      if(state.mercy>0){ state.mercy--; state.answers.push({q:DATA[state.path].questions[state.qIndex].q, choice:'Skipped', pts:0}); state.qIndex++; saveProgress();
+        if(state.qIndex >= DATA[state.path].questions.length){ calculateEnding(); showView('end'); } else { renderQuiz(); }
+      } else {
+        // no mercy
+        alert('No mercy left. Answer carefully.');
+      }
+    });
+
+    function flashCard(){
+      const card = document.getElementById('card');
+      card.style.transition='box-shadow .12s ease';
+      card.style.boxShadow='0 0 60px rgba(179,0,0,0.18)';
+      setTimeout(()=>{ card.style.boxShadow='0 10px 40px rgba(0,0,0,0.6)'; },120);
+    }
+
+    function calculateEnding(){
+      // simple rules: aggregate score
+      const maxPossible = DATA[state.path].questions.reduce((s,q)=>s+Math.max(...q.score),0);
+      const ratio = state.score / (maxPossible || 1);
+      let ending = '';
+      if(ratio >= 0.75) {
+        ending = `You faced the darkness with more resolve than fear. A secret door opens to reveal a quiet room: you leave with knowledge, but a small memory feels strangely misplaced.`;
+      } else if(ratio >= 0.4) {
+        ending = `You survived, but the house kept pieces of you. You walk away changed — something watches from the corners of your vision.`;
+      } else {
+        ending = `Fear led the choices. The walls remember. You find yourself reflected in a surface that isn't yours anymore.`;
+      }
+
+      // Hidden ending: if user saved answers and returns after a week (demonstration via local time hack)
+      let hint = '';
+      try{
+        const firstSaved = localStorage.getItem('creepy_first_saved');
+        if(!firstSaved){ localStorage.setItem('creepy_first_saved', Date.now()); }
+        const age = Date.now() - parseInt(localStorage.getItem('creepy_first_saved'),10);
+        // if more than 0 ms but less than 30 days (demo: always show small hint)
+        if(age>0) hint = 'A hidden path unlocks if you answer the Mirror's second question with honesty.';
+      }catch(e){ }
+
+      endingText.textContent = ending;
+      hiddenHint.textContent = hint;
+    }
+
+    restartBtn.addEventListener('click', ()=>{
+      localStorage.removeItem('creepy_progress');
+      // keep first saved marker
+      state = {path:null,qIndex:0,score:0,mercy:2,answers:[]};
+      showView('intro');
+      viewIntro.style.display='block'; viewChoices.style.display='none'; viewQuiz.style.display='none'; viewEnd.style.display='none';
+    });
+
+    // Share result builds a short summary (no network call) and copies to clipboard
+    shareBtn.addEventListener('click', async ()=>{
+      const txt = `I completed '${DATA[state.path].title}' with score ${state.score}. Choices: ${state.answers.map(a=>a.choice).join(', ')}.`;
+      try{ await navigator.clipboard.writeText(txt); alert('Result copied to clipboard'); }catch(e){ prompt('Copy your result:', txt); }
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e)=>{
+      if(e.key==='Escape') { showView('intro'); }
+    });
+
+    // On load: if progress exists, show resume
+    window.addEventListener('load', ()=>{
+      if(loadProgress()){ resumeBtn.style.display='inline-block'; }
+    });
+
+    // accessibility: focus first interactive element
+    beginBtn.focus();
+
+    // small polyfill to ensure users can start audio by clicking anywhere in card
+    document.getElementById('card').addEventListener('click', ()=>{ startAmbience(); }, {once:true});
+
+  </script>
+</body>
+</html>
